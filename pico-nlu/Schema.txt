@@ -1,0 +1,48 @@
+Alarm
+    intent: set_alarm
+    slots:
+    TIME     (required) - e.g. "7:30", "seven thirty", "noon"
+    DATE     (optional) - e.g. "tomorrow", "monday", "in two days"
+    LABEL    (optional) - e.g. "gym", "work meeting"
+    examples:
+    "set an alarm for 7:30 PM"
+    "wake me up at seven tomorrow morning"
+    "set an alarm for 6am labeled gym"
+
+======================================================================================
+
+Spotify
+    intent: play_song
+    slots:
+    SONG:   (required) - e.g. "supermassive black hole", "sweater weather", "do i wanna know"
+    ARTIST: (optional) - e.g "tame impala", "maroon 5", "chase atlantic"
+    examples:
+    "play sweater weather on spotify"
+    "play doubt by twenty one pilots on spotify"
+    "play animals by maroon 5" 
+    "play do i wanna know"
+
+======================================================================================
+
+Reminder
+    intent: set_reminder
+    slots:
+    TIME:   (required) - e.g. "3:30", "noon", "three thirty"
+    MESSAGE:   (required) - e.g. "do assignment", "do laundry", "take dog out"
+    DATE:   (optional) - e.g. "tomorrow", "monday", "in two days"
+    examples:
+    "set a reminder at 5:30pm saying do your assignment"
+    "remind me to take the dog out at 8pm"
+    "set a reminder to do the landry in an hour"
+
+======================================================================================
+
+Timer
+    intent: set_timer
+    slots:
+    DURATION:   (required) - e.g "an hour", "30 minutes", "two hours" 
+    MESSAGE:    (optional) - e.g "time to wake up", "you have your class", "text ben"
+    examples:
+    "set a timer for an hour"
+    "set a timer for two hours saying time to wake up"
+    "set a timer for 30 minutes"
