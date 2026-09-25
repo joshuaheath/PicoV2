@@ -30,10 +30,6 @@ def main():
     test2 = "set a rEmindER at 5:30Pm saying do your as`s'ignment."
     test3 = "play doubt by twenty one pilots on spotify"
 
-
-
-
-
     normaled1 = normalize(test1)
     normaled2 = normalize(test2)
     normaled3 = normalize(test3)
