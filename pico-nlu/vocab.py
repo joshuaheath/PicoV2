@@ -10,6 +10,7 @@ Write a tokenize(text) function that takes normalized text and returns a list of
 "6am"    -> should produce "6 am"
 """
 
+import json
 import re
 # lowercases and handles whatever punctuation
 def normalize(text):
@@ -78,6 +79,46 @@ class Vocab:
                 # if the token is not in the dictionary, append the ID for UNK
                 ids.append(self.word_to_id[self.UNK])
         return ids
+
+    # ids example: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    # Decoding is the process of converting IDs back into their corresponding words based on the vocabulary
+    def decode(self, ids):
+        words = []
+        for id in ids:
+            # Makes sure that the ID is within the range of the id_to_word list to avoid index errors
+            if id < len(self.id_to_word):
+                # gets the word at that ids index and appends it to the words list
+                words.append(self.id_to_word[id])
+            
+        return words
+
+    # returns the number of unique words in the vocabulary, including special tokens like <PAD> and <UNK>
+    def __len__(self):
+        return len(self.word_to_id)
+
+    # Saves the vocabulary to a file AKA the list of known words
+    # You only need to save the id_to_word list, since the word_to_id dictionary can be reconstructed from it
+    def save (self, path):
+        with open(path, "w") as f:
+            json.dump(self.id_to_word, f)
+
+    # Loads the vocabulary from a file
+    @classmethod
+    def load(cls, path):
+        v = cls() # cls runs the __init__ method, so v is a new instance of Vocab
+        with open(path, "r") as f:
+            v.id_to_word = json.load(f)
+
+        # Reconstruct the word_to_id dictionary from the id_to_word list
+        v.word_to_id = {}
+
+        # idx is the index of the word in the id_to_word list, and word is the actual word
+        # ie: if id_to_word = ["<PAD>", "<UNK>", "set", "a", "timer"], then the loop will iterate as follows:
+        # idx = 0, word = "<PAD>"
+        for idx, word in enumerate(v.id_to_word):
+            v.word_to_id[word] = idx
+        return v
+
 
 def main():
     test1 = "remind me to take the dog sam out at 8 30pm"
