@@ -34,7 +34,7 @@ def tokenize(text):
 
 
 # Padding is for the longest sentence in a batch, unknown is for words not in the vocab
-# Anything in <> is a special token, and should not be in the vocab
+# Anything in <> is a special token, and should be in the vocab
 
 # This is an example of what the vocab should look like after adding words from the training data
 # word_to_id = {"<PAD>": 0, "<UNK>": 1, "set": 2, "a": 3, "timer": 4}
@@ -57,6 +57,9 @@ class Vocab:
             idx = len(self.word_to_id)
             self.word_to_id[word] = idx
             self.id_to_word.append(word)
+
+        # Returns the ID of the word, if it is not in the dictionary, returns the ID of UNK    
+        return self.word_to_id[word]
 
     # Adds all the words in the sentences to the vocab (add_word makes sure there are no duplicates)
     def build(self, sentences):
@@ -84,12 +87,14 @@ class Vocab:
     # Decoding is the process of converting IDs back into their corresponding words based on the vocabulary
     def decode(self, ids):
         words = []
-        for id in ids:
+        for idx in ids:
             # Makes sure that the ID is within the range of the id_to_word list to avoid index errors
-            if id < len(self.id_to_word):
-                # gets the word at that ids index and appends it to the words list
-                words.append(self.id_to_word[id])
+            if not 0 <= idx < len(self.id_to_word):
+                raise ValueError(f"ID {idx} is out of range for the vocabulary.")
             
+            # gets the word at that ids index and appends it to the words list
+            words.append(self.id_to_word[idx])
+        
         return words
 
     # returns the number of unique words in the vocabulary, including special tokens like <PAD> and <UNK>
@@ -121,26 +126,31 @@ class Vocab:
 
 
 def main():
-    test1 = "remind me to take the dog sam out at 8 30pm"
-    test2 = "set a rEmindER at 5:30Pm saying do your as`s'ignment."
-    test3 = "play doubt by twenty one pilots on spotify"
-    test4 = "set a timer# for 6am to w&ake #me u$p"
+    sentences = [tokenize(normalize(s)) for s in [
+    "set a timer for 30 minutes",
+    "play doubt by twenty one pilots on spotify",
+    "remind me to take the dog out at 8pm",
+    ]]
 
-    normaled1 = normalize(test1)
-    normaled2 = normalize(test2)
-    normaled3 = normalize(test3)
-    normaled4 = normalize(test4)
-
-    final1 = tokenize(normaled1)
-    final2 = tokenize(normaled2)
-    final3 = tokenize(normaled3)
-    final4 = tokenize(normaled4)
-
-    print(final1)
-    print(final2)
-    print(final3)
-    print(final4)
     
+    v = Vocab()
+    print (v.id_to_word)                # should be ["<PAD>", "<UNK>"]
+    v.build(sentences)                 # gives each word a unique id, adds to the vocab
+    print(len(v))                      # how many unique words + 2?
+
+    # Get the ids for the first sentence
+    sentence1 = v.encode(sentences[0])       # makes ids a list of the ids for each word in the first sentence
+    sentence2 = v.encode(sentences[1])       
+    sentence3 = v.encode(sentences[2])       
+
+    
+    v.save("vocab.json")               # saves the vocab to a file, so you can load it later
+    v2 = Vocab.load("vocab.json")      # makes a new vocab object witht the same words and ids as v
+    print(v2.encode(sentences[0]) == sentence1)   # compares the ides of the first sentence in theh new vocab with the old
+    print (v2.decode(sentence1))
+    print (v2.decode(sentence2))
+    print (v2.decode(sentence3))
+
     return 0
 if __name__ == "__main__":
     main()
