@@ -27,13 +27,13 @@ Spotify
 Reminder
     intent: set_reminder
     slots:
-    TIME:   (required) - e.g. "3:30", "noon", "three thirty"
-    MESSAGE:   (required) - e.g. "do assignment", "do laundry", "take dog out"
-    DATE:   (optional) - e.g. "tomorrow", "monday", "in two days"
+    TIME or DURATION:   (one required) - e.g. "3:30", "noon", "three thirty" "in an hour and a half", "in an hour"
+    MESSAGE:            (required) - e.g. "do assignment", "do laundry", "take dog out"
+    DATE:               (optional) - e.g. "tomorrow", "monday", "in two days"
     examples:
     "set a reminder at 5:30pm saying do your assignment"
     "remind me to take the dog out at 8pm"
-    "set a reminder to do the landry in an hour"
+    "set a reminder to do the laundry in an hour"
 
 ======================================================================================
 
@@ -44,5 +44,5 @@ Timer
     MESSAGE:    (optional) - e.g "time to wake up", "you have your class", "text ben"
     examples:
     "set a timer for an hour"
-    "set a timer for two hours saying time to wake up"
+    "set a timer for two hours saying time to wake up"+
     "set a timer for 30 minutes"
