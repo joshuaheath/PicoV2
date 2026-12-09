@@ -71,14 +71,14 @@ class Vocab:
     # Saves the vocabulary to a file AKA the list of known words
     # You only need to save the id_to_word list, since the word_to_id dictionary can be reconstructed from it
     def save (self, path):
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             json.dump(self.id_to_word, f)
 
     # Loads the vocabulary from a file
     @classmethod
     def load(cls, path):
         v = cls() # cls runs the __init__ method, so v is a new instance of Vocab
-        with open(path, "r") as f:
+        with open(path, "r", encoding="utf-8") as f:
             v.id_to_word = json.load(f)
 
         # Reconstruct the word_to_id dictionary from the id_to_word list
