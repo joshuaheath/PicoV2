@@ -11,6 +11,10 @@ Write a tokenize(text) function that takes normalized text and returns a list of
 """
 
 import re
+from csv import DictReader
+from pathlib import Path
+
+BASE_DIR = Path(__file__).parent  
 # lowercases and handles whatever punctuation
 def normalize(text):
 
@@ -52,7 +56,7 @@ def parse_example(text):
 
             tokenizedList = tokenize(normalize(innerWords))
             if not tokenizedList:
-                raise ValueError("No tokens found when creating tags")
+                raise ValueError(f"Empty slot: {chunk}")
 
             # build the tags with the slot and the tokenized list
             # Ie. 4 words → 1 × "B-MESSAGE"  +  3 × "I-MESSAGE"
@@ -73,5 +77,28 @@ def parse_example(text):
 
     return tokens, tags
 
-parse_example("set a reminder for [DATE monday] at [TIME 9:00] saying [MESSAGE team meeting]")
-parse_example("start a [DURATION 25 minute] timer")
+# read the CSV and return a list of examples, one tuple per row:
+# (["set", "a", "timer", "for", "30", "minutes"],   # tokens
+# ["O", "O", "O", "O", "B-DURATION", "I-DURATION"], # tags
+# "set_timer")                                      # intent
+def load_data(path):
+    examples = []
+    with open(path, newline="", encoding="utf-8") as f:
+        reader = DictReader(f)
+        for row in reader:
+            # removes stray spaces
+            rowIntent = row["intent"].strip()
+            text = row["text"].strip()
+
+            # skip if text or intent is empty
+            if not text:
+                continue
+            if not rowIntent:
+                continue
+
+            # Get the rows tokens and tags unpacked from a returned tuple
+            rowTokens, rowTags = parse_example(text)
+
+            # Appends a 3 section tuple for each example in the sample in the data
+            examples.append((rowTokens, rowTags, rowIntent))
+    return examples
