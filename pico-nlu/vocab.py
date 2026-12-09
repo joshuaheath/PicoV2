@@ -1,37 +1,4 @@
-"""
-Write a normalize(text) function — lowercases and handles whatever punctuation decision you land on.
-Write a tokenize(text) function that takes normalized text and returns a list of word-strings (not IDs yet).
-"""
-
-
-"""
-"8pm"    -> should produce "8 pm"
-"4:30pm"  -> should produce "4 30 pm"
-"6am"    -> should produce "6 am"
-"""
-
 import json
-import re
-# lowercases and handles whatever punctuation
-def normalize(text):
-
-    # Make a table to remove punctuation from the text
-    table = str.maketrans("", "", ",.!?'`&$#@%^*()[]{}<>/\\|~_+=;\"")
-
-    # Remove punctuation and lowercase the text
-    text = text.translate(table).lower()
-
-    # Uses regex to add a space between the number and am/pm
-    text = re.sub(r"(\d)(am|pm)", r"\1 \2", text)
-
-    # Replace colons and hyphens with spaces
-    return text.replace(":", " ").replace("-", " ")
-
-
-#takes normalized text and returns a list of word-strings
-def tokenize(text):
-    return text.split()
-
 
 # Padding is for the longest sentence in a batch, unknown is for words not in the vocab
 # Anything in <> is a special token, and should be in the vocab
@@ -39,7 +6,7 @@ def tokenize(text):
 # This is an example of what the vocab should look like after adding words from the training data
 # word_to_id = {"<PAD>": 0, "<UNK>": 1, "set": 2, "a": 3, "timer": 4}
 # id_to_word = ["<PAD>", "<UNK>", "set", "a", "timer"]
-# 
+
 class Vocab:
     PAD = "<PAD>"
     UNK = "<UNK>"
@@ -123,34 +90,3 @@ class Vocab:
         for idx, word in enumerate(v.id_to_word):
             v.word_to_id[word] = idx
         return v
-
-
-def main():
-    sentences = [tokenize(normalize(s)) for s in [
-    "set a timer for 30 minutes",
-    "play doubt by twenty one pilots on spotify",
-    "remind me to take the dog out at 8pm",
-    ]]
-
-    
-    v = Vocab()
-    print (v.id_to_word)                # should be ["<PAD>", "<UNK>"]
-    v.build(sentences)                 # gives each word a unique id, adds to the vocab
-    print(len(v))                      # how many unique words + 2?
-
-    # Get the ids for the first sentence
-    sentence1 = v.encode(sentences[0])       # makes ids a list of the ids for each word in the first sentence
-    sentence2 = v.encode(sentences[1])       
-    sentence3 = v.encode(sentences[2])       
-
-    
-    v.save("vocab.json")               # saves the vocab to a file, so you can load it later
-    v2 = Vocab.load("vocab.json")      # makes a new vocab object witht the same words and ids as v
-    print(v2.encode(sentences[0]) == sentence1)   # compares the ides of the first sentence in theh new vocab with the old
-    print (v2.decode(sentence1))
-    print (v2.decode(sentence2))
-    print (v2.decode(sentence3))
-
-    return 0
-if __name__ == "__main__":
-    main()
