@@ -1,0 +1,11 @@
+1. connector words (at, for, in, by, saying, labeled) are not inside the slot
+2. am/pm are part of time
+3. "seven tomorrow morning": is morning part of TIME or DATE? Pick one. morning is date
+4. Possessive words in a MESSAGE: "do your assignment": is your included? Yes 
+
+EXAMPLES
+intent,text
+play_song,play [SONG doubt] by [ARTIST twenty one pilots] on spotify
+set_alarm,set an alarm for [TIME 6am] labeled [LABEL gym]
+set_timer,set a timer for [DURATION two hours] saying [MESSAGE time to wake up]
+set_reminder,remind me to [MESSAGE take the dog out] at [TIME 8pm]
