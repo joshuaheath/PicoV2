@@ -14,7 +14,9 @@ import re
 from csv import DictReader
 from pathlib import Path
 
-BASE_DIR = Path(__file__).parent  
+BASE_DIR = Path(__file__).parent 
+SLOTS = ["TIME", "DATE", "LABEL", "SONG", "ARTIST", "MESSAGE", "DURATION"]    
+
 # lowercases and handles whatever punctuation
 def normalize(text):
 

@@ -4,13 +4,13 @@ from Vocab import *
 
 
 def get_intent_map(data):
-    intent_map = Vocab(specials=False)
+    IntentMap = Vocab(specials=False)
     for row in data:
-        intent_map.add_word(row[2])
+        IntentMap.add_word(row[2])
 
-    return intent_map
-        # print(len(intent_map))          # 4
-        # print(intent_map.id_to_word)    # the 4 intents, in the order they first appear in the CSV
+    return IntentMap
+        # print(len(IntentMap))          # 4
+        # print(IntentMap.id_to_word)    # the 4 intents, in the order they first appear in the CSV
 
 # Builds Tags from known slots 
 #  tag_map.id_to_word = ['O',
@@ -21,20 +21,38 @@ def get_intent_map(data):
 #  'B-ARTIST', 'I-ARTIST',
 #  'B-MESSAGE', 'I-MESSAGE',
 #  'B-DURATION', 'I-DURATION']
-def get_tag_map(SLOTS):
-    tag_map = Vocab(specials=False)
-    tag_map.add_word("O")
+def get_tag_map(slots):
+    TagMap = Vocab(specials=False)
+    TagMap.add_word("O")
 
 
-    for slot in SLOTS:
-        tag_map.add_word("B-" + slot)            
-        tag_map.add_word("I-" + slot)
+    for slot in slots:
+        TagMap.add_word("B-" + slot)            
+        TagMap.add_word("I-" + slot)
 
-    return tag_map
+    return TagMap
     
-        # print(len(tag_map))                     # 15
-        # print(tag_map.id_to_word)               # matches the list above
-        # print(tag_map.encode(["O", "B-TIME"]))  # [0, 1]
+        # print(len(TagMap))                     # 15
+        # print(TagMap.id_to_word)               # matches the list above
+        # print(TagMap.encode(["O", "B-TIME"]))  # [0, 1]
+
+# function that turns one (tokens, tags, intent) example into numbers:
+def encode_example(data, WordVocabObj, TagMapObj, IntentMapObj):
+    # unpack the example into tokens, tags, intent
+    tokens, tags, intent = data
+
+    # word_ids  = encode the tokens with word_vocab
+    wordIds = WordVocabObj.encode(tokens)
+
+    # tag_ids   = encode the tags with tag_map
+    tagIds = TagMapObj.encode(tags)
+
+    # intent_id = encode the intent with intent_map → but it must be ONE int
+
+    intentIdList = IntentMapObj.encode([intent]) 
+
+    return wordIds, tagIds, intentIdList[0]
+
 
 def main():
 
@@ -44,7 +62,7 @@ def main():
     print("First Row Sample: ",data[0])
     print("===========================================")
 
-    v = Vocab()
+    WordVocabObj = Vocab()
 
     # Get all the token list from data
     allRowTexts = []
@@ -52,20 +70,24 @@ def main():
         allRowTexts.append(row[0])
 
     # Builds it into the Model
-    v.build(allRowTexts)
-
-    # Get all the Ids
-    allIds = []
-    for rowText in allRowTexts:
-        allIds.append(v.encode(rowText))
+    WordVocabObj.build(allRowTexts)
 
     # Build an intent map
-    SLOTS = ["TIME", "DATE", "LABEL", "SONG", "ARTIST", "MESSAGE", "DURATION"]    
+    IntentMapObj = get_intent_map(data)
 
-    intent_map = get_intent_map(data)
+    TagMapObj = get_tag_map(SLOTS)
 
-    tag_map = get_tag_map(SLOTS)
+    # Encode each row using the maps and Word Vocab
+    encodedData = []
+    for row in data:
+        encodedData.append(encode_example(row, WordVocabObj, TagMapObj, IntentMapObj))
 
+    ids, tagIds, intentId = encodedData[1] 
+
+    # # Get all the Ids
+    # allIds = []
+    # for rowText in allRowTexts:
+    #     allIds.append(v.encode(rowText))
     # print("==========================================================================================")
     # print("Amount of Ids: ", len(v))
     # print("DICONARY OF ALL IDS TO WORDS: ", v.word_to_id)
