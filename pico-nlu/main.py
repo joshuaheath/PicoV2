@@ -1,6 +1,7 @@
 from helpers import *
 import json
 from Vocab import *
+from model.Model import Model
 
 
 def get_intent_map(data):
@@ -36,6 +37,8 @@ def get_tag_map(slots):
         # print(TagMap.id_to_word)               # matches the list above
         # print(TagMap.encode(["O", "B-TIME"]))  # [0, 1]
 
+
+
 # function that turns one (tokens, tags, intent) example into numbers:
 def encode_example(data, WordVocabObj, TagMapObj, IntentMapObj):
     # unpack the example into tokens, tags, intent
@@ -53,6 +56,16 @@ def encode_example(data, WordVocabObj, TagMapObj, IntentMapObj):
 
     return wordIds, tagIds, intentIdList[0]
 
+def get_data_and_model(data,WordVocabObj, TagMapObj, IntentMapObj):
+    # Encode each row using the maps and Word Vocab
+    encodedData = []
+    for row in data:
+        # Adds a tuple (tokenId[list], tags[list], intent[string]) of each sentence as encoded data
+        encodedData.append(encode_example(row, WordVocabObj, TagMapObj, IntentMapObj))
+
+    model = Model(len(WordVocabObj), len(IntentMapObj), len(TagMapObj))
+
+    return encodedData, model
 
 def main():
 
@@ -77,14 +90,25 @@ def main():
 
     TagMapObj = get_tag_map(SLOTS)
 
-    # Encode each row using the maps and Word Vocab
-    encodedData = []
-    for row in data:
-        encodedData.append(encode_example(row, WordVocabObj, TagMapObj, IntentMapObj))
+    # get encoded results from maps and model along with it
+    encodedData, model = get_data_and_model(data, WordVocabObj, TagMapObj, IntentMapObj)
 
-    WordVocabObj.save(BASE_DIR / "objects\\vocab.json")
-    TagMapObj.save(BASE_DIR / "objects\\tags.json")
-    IntentMapObj.save(BASE_DIR / "objects\\intents.json")
+    sentenceNum = 0
+    tokenAmout = (model.embed(encodedData[sentenceNum][0]).shape)[0]
+    print("TOKEN AMOUNT",tokenAmout)
+    print("INTENT: ", IntentMapObj.decode([encodedData[sentenceNum][2]]))
+
+    probs = model.intent_forward(encodedData[0][0])
+    print(probs.shape)   # (4,)
+    print(probs.sum())   # 1.0
+    print("PROBABLILITY: ", probs)         # each roughly 0.25
+    
+    # Saves the objects
+    WordVocabObj.save(BASE_DIR / "objects" / "vocab.json")
+    IntentMapObj.save(BASE_DIR / "objects" / "intents.json")
+    TagMapObj.save(BASE_DIR / "objects" / "tags.json")
+
+
 
     # # Get all the Ids
     # allIds = []
