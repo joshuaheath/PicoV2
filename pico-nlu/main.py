@@ -3,43 +3,75 @@ import json
 from Vocab import *
 
 
+def get_intent_map(data):
+    intent_map = Vocab(specials=False)
+    for row in data:
+        intent_map.add_word(row[2])
+
+    return intent_map
+        # print(len(intent_map))          # 4
+        # print(intent_map.id_to_word)    # the 4 intents, in the order they first appear in the CSV
+
+# Builds Tags from known slots 
+#  tag_map.id_to_word = ['O',
+#  'B-TIME', 'I-TIME',
+#  'B-DATE', 'I-DATE',
+#  'B-LABEL', 'I-LABEL',
+#  'B-SONG', 'I-SONG',
+#  'B-ARTIST', 'I-ARTIST',
+#  'B-MESSAGE', 'I-MESSAGE',
+#  'B-DURATION', 'I-DURATION']
+def get_tag_map(SLOTS):
+    tag_map = Vocab(specials=False)
+    tag_map.add_word("O")
+
+
+    for slot in SLOTS:
+        tag_map.add_word("B-" + slot)            
+        tag_map.add_word("I-" + slot)
+
+    return tag_map
+    
+        # print(len(tag_map))                     # 15
+        # print(tag_map.id_to_word)               # matches the list above
+        # print(tag_map.encode(["O", "B-TIME"]))  # [0, 1]
+
 def main():
 
     data = load_data(BASE_DIR / "training_data.csv")
-    print(type(data))
-    print(len(data))      # 52
+    # print(data)
+    print("Training Data Rows: ", len(data))
+    print("First Row Sample: ",data[0])
+    print("===========================================")
 
-    tokens, slots, intents = data[1]
-    print("Tokens: ",tokens)
-    print(type(tokens))
-
-    print("Slot: ",slots)
-    print(type(slots))
-
-    print("Intent: ",intents)
-    print(type(intents))
-
-    exit()
-
-    # 
     v = Vocab()
-    print (v.id_to_word)                # should be ["<PAD>", "<UNK>"]
-    v.build(tokens)                 # gives each word a unique id, adds to the vocab
-    print(len(v))                      # how many unique words + 2?
 
-    # Get the ids for the first sentence
-    sentence1 = v.encode(tokens[0])       # makes ids a list of the ids for each word in the first sentence
-    sentence2 = v.encode(tokens[1])       
-    sentence3 = v.encode(tokens[2])       
+    # Get all the token list from data
+    allRowTexts = []
+    for row in data:
+        allRowTexts.append(row[0])
 
+    # Builds it into the Model
+    v.build(allRowTexts)
+
+    # Get all the Ids
+    allIds = []
+    for rowText in allRowTexts:
+        allIds.append(v.encode(rowText))
+
+    # Build an intent map
+    SLOTS = ["TIME", "DATE", "LABEL", "SONG", "ARTIST", "MESSAGE", "DURATION"]    
+
+    intent_map = get_intent_map(data)
+
+    tag_map = get_tag_map(SLOTS)
+
+    # print("==========================================================================================")
+    # print("Amount of Ids: ", len(v))
+    # print("DICONARY OF ALL IDS TO WORDS: ", v.word_to_id)
+    # print("==========================================================================================")
+    # print(allIds)
     
-    v.save("vocab.json")               # saves the vocab to a file, so you can load it later
-    v2 = Vocab.load("vocab.json")      # makes a new vocab object witht the same words and ids as v
-    print(v2.encode(tokens[0]) == tokens)   # compares the ides of the first sentence in theh new vocab with the old
-    print (v2.decode(sentence1))
-    print (v2.decode(sentence2))
-    print (v2.decode(sentence3))
-
     return 0
 if __name__ == "__main__":
     main()

@@ -11,12 +11,14 @@ class Vocab:
     PAD = "<PAD>"
     UNK = "<UNK>"
 
-    def __init__(self):
+    def __init__(self, specials=True):
         self.word_to_id = {}
         self.id_to_word = []
-        self.add_word(self.PAD)
-        self.add_word(self.UNK)
+        if specials:
+            self.add_word(self.PAD)
+            self.add_word(self.UNK)
 
+    # Adds word to the dictionary of the model
     def add_word(self, word):
 
         if word not in self.word_to_id:
@@ -45,9 +47,13 @@ class Vocab:
             if token in self.word_to_id:
                 # append its corresponding ID to the ids list
                 ids.append(self.word_to_id[token])
-            else:
-                # if the token is not in the dictionary, append the ID for UNK
+
+            # does vocab have an UNK
+            elif self.UNK in self.word_to_id:
                 ids.append(self.word_to_id[self.UNK])
+            else:
+                raise ValueError(f"Unknown item: {token}")
+
         return ids
 
     # ids example: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
@@ -76,8 +82,8 @@ class Vocab:
 
     # Loads the vocabulary from a file
     @classmethod
-    def load(cls, path):
-        v = cls() # cls runs the __init__ method, so v is a new instance of Vocab
+    def load(cls, path, specials: bool):
+        v = cls(specials) # cls runs the __init__ method, so v is a new instance of Vocab
         with open(path, "r", encoding="utf-8") as f:
             v.id_to_word = json.load(f)
 
