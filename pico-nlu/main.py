@@ -2,6 +2,7 @@ from helpers import *
 import json
 from Vocab import *
 from model.Model import Model
+import numpy as np
 
 
 def get_intent_map(data):
@@ -99,10 +100,23 @@ def main():
     print("INTENT: ", IntentMapObj.decode([encodedData[sentenceNum][2]]))
 
     probs = model.intent_forward(encodedData[0][0])
+
+    """ TESTS
     print(probs.shape)   # (4,)
     print(probs.sum())   # 1.0
     print("PROBABLILITY: ", probs)         # each roughly 0.25
-    
+    """
+
+
+    tagProbs = model.tag_forward(encodedData[0][0])
+    print(tagProbs.shape)         # (8, 15)
+    print(tagProbs.sum(axis=1))   # eight 1.0s
+    print(tagProbs[0])            # each roughly 0.067
+
+    tagIds = np.argmax(tagProbs, axis=1)
+    print(TagMapObj.decode(tagIds.tolist()))   # 8 random tags; untrained, so nonsense
+
+
     # Saves the objects
     WordVocabObj.save(BASE_DIR / "objects" / "vocab.json")
     IntentMapObj.save(BASE_DIR / "objects" / "intents.json")

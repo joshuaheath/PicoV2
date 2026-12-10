@@ -4,26 +4,26 @@ import numpy as np
 def relu(values):
     return np.maximum(0, values) # Keeps positives, sets negatives to 0.
 
-# m
 def softmax(values):
-    shifted = values - np.max(values) # Stops exp (Below) from overflowing on large scores
+    shifted = values - np.max(values, axis=-1, keepdims=True) # Stops exp (Below) from overflowing on large scores
     exps = np.exp(shifted) # Makes everything possitive
     
-    return exps / np.sum(exps)
+    return exps / np.sum(exps, axis=-1, keepdims=True)
 
 
 
 class Model:
     
-    def __init__(self, vocabSize, numIntents, numTags, embedDim=32, seed=42):
+    def __init__(self, vocabSize, numIntents, numTags, embedDim=32, seed=42, windowSize=2):
         self.numIntents = numIntents
         self.numTags = numTags
         self.rng = np.random.default_rng(seed)
         self.params = {}
         self.params["Embeds"] = self.rng.normal(0, 0.1, size=(vocabSize, embedDim))
-
         hiddenDim = 64
 
+        self.windowSize = windowSize
+        self.windowWidth = 2 * self.windowSize + 1
         # LAYER 1
         # The weights, starts random but training changes the array
         # Weights are how much the input matters (multiplies by the input)
@@ -39,11 +39,15 @@ class Model:
         # Bias: one learned offset per intent, added to that intent's score (starts at 0)
         self.params["b2_intent"] = np.zeros(numIntents)
 
+        self.params["W1_tag"] = self.rng.normal(0, 0.1, size=(self.windowWidth * embedDim, hiddenDim))
+        self.params["b1_tag"] = np.zeros(hiddenDim)
+        self.params["W2_tag"] = self.rng.normal(0, 0.1, size=(hiddenDim, numTags))
+        self.params["b2_tag"] = np.zeros(numTags)
+
     # key	        what it is
     # Embeds	    each word's 32-number meaning
     # W1_intent,    b1_intent	layer 1: sentence → 64 patterns
     # W2_intent,    b2_intent	layer 2: patterns → 4 intent scores
-    # turns each    id into row of 32 numbers that can learned and computed with
  
     # Think of this as the starting inputs that go through the nurons
 
@@ -72,5 +76,27 @@ class Model:
         rawScores = hidden @ self.params["W2_intent"] + self.params["b2_intent"]
 
         # Makes sure that the final scores add up to 1. Like putting a precent symblo on results/likelyhood
+        return softmax(rawScores)
+
+    def tag_forward(self, wordsIds):
+        originalLen = len(wordsIds)
+        
+        padding = [0] * self.windowSize
+        vectors = self.embed(padding + wordsIds + padding)
+
+        windows = []
+        for i in range(originalLen):
+            window = vectors[i:(i + self.windowWidth)]
+            
+            windows.append(window.flatten())
+
+        windows = np.array(windows)
+
+        # LAYER 1
+        hidden = relu(windows @ self.params["W1_tag"] + self.params["b1_tag"])
+
+        # LAYER 2
+        rawScores = hidden @ self.params["W2_tag"] + self.params["b2_tag"]
+
         return softmax(rawScores)
 
