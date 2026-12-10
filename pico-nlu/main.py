@@ -82,7 +82,9 @@ def main():
     for row in data:
         encodedData.append(encode_example(row, WordVocabObj, TagMapObj, IntentMapObj))
 
-    ids, tagIds, intentId = encodedData[1] 
+    WordVocabObj.save(BASE_DIR / "objects\\vocab.json")
+    TagMapObj.save(BASE_DIR / "objects\\tags.json")
+    IntentMapObj.save(BASE_DIR / "objects\\intents.json")
 
     # # Get all the Ids
     # allIds = []
