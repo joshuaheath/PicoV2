@@ -132,60 +132,11 @@ def main():
     sentenceNum = 0
     # intent_decoding_test(model, encodedData, IntentMapObj, sentenceNum)
 
+    save_maps(TagMapObj, IntentMapObj)
+
     print("===========================================")
 
-    intentProbs, intentCache = model.intent_forward(encodedData[0][0])
-    """ INTENT TESTS
-    print("Intent loss:", intent_loss(intentProbs, encodedData[0][2]))   # ~1.386
-    print(intentProbs.shape)   # (4,)
-    print(intentProbs.sum())   # 1.0
-    print("PROBABLILITY: ", intentProbs)         # each roughly 0.25
-    """
-
-    gradients = model.intent_backward(intentProbs, intentCache, encodedData[0][2])
-
-    learningRate = 0.3
-    before = intent_loss(intentProbs, encodedData[0][2])
-
-    for name, g in gradients.items():
-        model.params[name] -= learningRate * g
-
-    newProbs, newProbsCache = model.intent_forward(encodedData[0][0])
-    after = intent_loss(newProbs, encodedData[0][2])
-    print("Loss before:", before, "after:", after)
-    """ intent backpropagation tests
     
-    """
-    tagProbs, tagCache = model.tag_forward(encodedData[0][0])
-    tagGrads = model.tag_backward(tagProbs, tagCache, encodedData[0][1])
-
-    for name, g in tagGrads.items():
-        print(name, g.shape, model.params[name].shape)
-
-    before = tag_loss(tagProbs, encodedData[0][1])
-
-    for name, g in tagGrads.items():
-        model.params[name] -= learningRate * g
-
-    newTagProbs, _ = model.tag_forward(encodedData[0][0])
-    after = tag_loss(newTagProbs, encodedData[0][1])
-    print("Tag loss before:", before, "after:", after)    
-
-    exit()
-    # get a numpy array for probabilities and a dict of values created in the network
-    tagProbs, tagCache = model.tag_forward(encodedData[0][0])
-    print("Tag loss:", tag_loss(tagProbs, encodedData[0][1]))      # ~2.708
-
-    """TAG TEST
-    print("TAG PROBS TYPE:", type(tagProbs[1]))
-    print(tagProbs.shape)         # (8, 15)
-    print(tagProbs.sum(axis=1))   # eight 1.0s
-    print(tagProbs[0])            # each roughly 0.067
-    """
-
-    # get the values from the ids along the
-    tagIds = np.argmax(tagProbs, axis=1)
-    print(TagMapObj.decode(tagIds.tolist()))   # 8 random tags; untrained, so nonsense
 
     return 0
 if __name__ == "__main__":
