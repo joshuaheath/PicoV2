@@ -10,10 +10,26 @@ def softmax(values):
     
     return exps / np.sum(exps, axis=-1, keepdims=True)
 
+# LOSSES
 
+# calculates loss from the probablility and the correct anwser. 0 being perfect, the higher diffrence more punishment
+def intent_loss (probs, correctID):
+    # returns the loss of that one probablility vs the correctID
+    return -np.log(probs[correctID] + 1e-12) # "1e-12" keeps the log save (log(0) is negative infinity) 
 
+def tag_loss(probs, tagIds):
+    rows = np.arange(len(tagIds)) # [0, 1, 2, ..., 7]
+
+    # when you index two lists, numpy pairs them up so you get one number per word
+    picked = probs[rows, tagIds]  # probs[0, tagIds[0]], probs[1, tagIds[1]], ...
+
+    return np.mean(-np.log(picked + 1e-12))
 class Model:
-    
+    # NOTE: self.rng.normal(0, 0.1, size=(x, y))
+    # Creates an array of x by y
+    # Mean of roughly 0 but not zero
+    # 95% of values are within +0.2 or -0.2 of zero
+
     def __init__(self, vocabSize, numIntents, numTags, embedDim=32, seed=42, windowSize=2):
         self.numIntents = numIntents
         self.numTags = numTags
@@ -27,7 +43,8 @@ class Model:
         # LAYER 1
         # The weights, starts random but training changes the array
         # Weights are how much the input matters (multiplies by the input)
-        self.params["W1_intent"] = self.rng.normal(0, 0.1, size=(embedDim, hiddenDim))
+        # Start with random weights so each nuron goes on to learn a diffrent pattern
+        self.params["W1_intent"] = self.rng.normal(0, 0.1, size=(embedDim, hiddenDim)) 
 
         # Bias: are a learned offest to the results of this layer, like a nudge in the right direction (Starts at 0)
         self.params["b1_intent"] = np.zeros(hiddenDim)
@@ -56,6 +73,7 @@ class Model:
         table = self.params["Embeds"]
         return table[wordIds]
 
+    # ===================================== INTENTS ===================================================
     # Forward pass for intent: takes a list of word IDs (from the word Vocab),
     # runs them through the network, and returns one probability per intent
     # (same order as intents.json).
@@ -76,7 +94,65 @@ class Model:
         rawScores = hidden @ self.params["W2_intent"] + self.params["b2_intent"]
 
         # Makes sure that the final scores add up to 1. Like putting a precent symblo on results/likelyhood
-        return softmax(rawScores)
+        probs = softmax(rawScores)
+
+        # Maintain values created inside the nuralnetwork
+        cache = {
+            "wordsIds": wordsIds,       # needed to know which Embeds rows to update
+            "vectors": vectors,
+            "sentenceVec": sentenceVec,
+            "hidden": hidden,   # used to build gradient for W2_intent and as the relu's mask (hidden>0) to tell which nurons were on
+        }
+
+        # Returns a numpy array containing probabilities, and cache created in the nural network
+        return probs, cache
+
+    # computes and returns gradients using intentCache
+    def intent_backward(self, probs, intentCache, correctId):
+        grads = {}
+
+        # softmax + cross-entropy, combined.
+        # Cross-entropy is a loss function that measures the diffrence between a models predicted prob distrubution and the actual labels
+        
+        # dRaw is the gradient of the loss with respect to rawScores
+        # its done so the correct intent gets a negative value (pushes its score up) and wrong ones gets possitive (gets pushed down)
+        dRaw = probs.copy() # d{name} is the gradient loss with respect to {name}
+        dRaw[correctId] -= 1 
+
+        """
+        probs  = [0.25, 0.25, 0.25, 0.25]
+        oneHot = [1,    0,    0,    0   ]
+        dRaw   = [-0.75, 0.25, 0.25, 0.25]   ← negative = raise it, positive = lower it
+        """
+
+        # Layer 2 (W2_intent, b2_intent)
+        # each weight's gradient = how active its hidden neuron was × how much its intent needed to change.
+        grads["W2_intent"] = np.outer(intentCache["hidden"], dRaw) # results in a 2d matrix, one gradient per weight
+        # updates the bias gradients
+        grads["b2_intent"] = dRaw
+
+        # send blame back to hidden (gets and multipes matrix in "W2_intent" by dRaw, thats what @ does)
+        dHidden = self.params["W2_intent"] @ dRaw
+
+        # removes the blame from nurons that were off
+        # relu passes blame only through neurons that were on (hidden > 0); off neurons get 0
+        dPre = dHidden * (intentCache["hidden"] > 0)   
+
+        # Layer 1: same pattern as layer 2 but input=sentenceVec and incoming blame=dPre 
+        grads["W1_intent"] = np.outer(intentCache["sentenceVec"], dPre)
+        grads["b1_intent"] = dPre
+        dSentence = self.params["W1_intent"] @ dPre
+
+        # gives each words embeding row its share of dSentence
+        # forward did "mean = sum / num of words" each word was only 1/n of the sentence vector so it only gets 1/n of the blame
+        dEmbeds = np.zeros_like(self.params["Embeds"])
+        np.add.at(dEmbeds, intentCache["wordsIds"], dSentence / len(intentCache["wordsIds"]))
+        grads["Embeds"] = dEmbeds
+
+        return grads
+
+    # ===================================== TAGS ===================================================
+
 
     def tag_forward(self, wordsIds):
         originalLen = len(wordsIds)
@@ -98,5 +174,64 @@ class Model:
         # LAYER 2
         rawScores = hidden @ self.params["W2_tag"] + self.params["b2_tag"]
 
-        return softmax(rawScores)
+        probs = softmax(rawScores) 
 
+        # Maintain values created inside the nuralnetwork
+        cache = {
+            "wordsIds": wordsIds,
+            "windows": windows,
+            "hidden": hidden
+        }
+        return probs, cache
+
+    def tag_backward(self, probs, tagCache, tagIds):
+        numWords = len(tagIds)
+        rows = np.arange(numWords) # word positions [0, 1, ..., n-1] pairedwith tagIds
+
+        # One dRaw row per word, scaled by 1/numWords because tag_loss is a mean
+        dRaw = probs.copy()
+        dRaw[rows, tagIds] -= 1
+        dRaw /= numWords # (n, 15)
+
+        grads = {}
+        # Start every gratient at 0
+        for name in ["W2_tag", "b2_tag", "W1_tag", "b1_tag"]:
+            grads[name] = np.zeros_like(self.params[name])
+
+        # blame for each padded word vector
+        embedDim = self.params["Embeds"].shape[1]
+        padding = [0] * self.windowSize # get a list representing our padding
+        paddedIds = padding + tagCache["wordsIds"] + padding # making a new list of ids with padding
+        dVectors = np.zeros((len(paddedIds), embedDim))
+
+        # for each word
+        for i in range(numWords):
+            dRaw_i = dRaw[i]            # this words score blame
+
+            # blame for hidden, same as intent
+            hidden_i = tagCache["hidden"][i]    # (64,)
+            window_i = tagCache["windows"][i]    # (160,)
+
+             # Layer 2: same as intent, but += because every word adds its share
+            grads["W2_tag"] += np.outer(hidden_i, dRaw_i)
+            grads["b2_tag"] += dRaw_i
+
+            dHidden_i = self.params["W2_tag"] @ dRaw_i
+
+            # relu mask: off neurons get no blame
+            dPre_i = dHidden_i * (hidden_i > 0)
+
+            # Layer 1: input is this word's window (not sentenceVec)
+            grads["W1_tag"] += np.outer(window_i, dPre_i)
+            grads["b1_tag"] += dPre_i
+            dWindow_i = self.params["W1_tag"] @ dPre_i
+
+            # undo the flatten and hand each piece back to its row
+            dVectors[i:i + self.windowWidth] += dWindow_i.reshape(self.windowWidth, embedDim)
+
+        # put it all into embeds
+        dEmbeds = np.zeros_like(self.params["Embeds"])
+        np.add.at(dEmbeds, paddedIds, dVectors)
+        grads["Embeds"] = dEmbeds
+
+        return grads

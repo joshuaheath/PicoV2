@@ -1,7 +1,7 @@
 from helpers import *
 import json
 from Vocab import *
-from model.Model import Model
+from model.Model import Model, intent_loss, tag_loss
 import numpy as np
 
 
@@ -57,25 +57,18 @@ def encode_example(data, WordVocabObj, TagMapObj, IntentMapObj):
 
     return wordIds, tagIds, intentIdList[0]
 
-def get_data_and_model(data,WordVocabObj, TagMapObj, IntentMapObj):
+def encode_data(data, WordVocabObj, TagMapObj, IntentMapObj):
     # Encode each row using the maps and Word Vocab
     encodedData = []
     for row in data:
         # Adds a tuple (tokenId[list], tags[list], intent[string]) of each sentence as encoded data
         encodedData.append(encode_example(row, WordVocabObj, TagMapObj, IntentMapObj))
+    return encodedData
 
-    model = Model(len(WordVocabObj), len(IntentMapObj), len(TagMapObj))
+def get_model(WordVocabObj, TagMapObj, IntentMapObj):
+    return Model(len(WordVocabObj), len(IntentMapObj), len(TagMapObj))
 
-    return encodedData, model
-
-def main():
-
-    data = load_data(BASE_DIR / "training_data.csv")
-    # print(data)
-    print("Training Data Rows: ", len(data))
-    print("First Row Sample: ",data[0])
-    print("===========================================")
-
+def build_maps(data):
     WordVocabObj = Vocab()
 
     # Get all the token list from data
@@ -91,49 +84,109 @@ def main():
 
     TagMapObj = get_tag_map(SLOTS)
 
-    # get encoded results from maps and model along with it
-    encodedData, model = get_data_and_model(data, WordVocabObj, TagMapObj, IntentMapObj)
+    return WordVocabObj, TagMapObj, IntentMapObj
 
-    sentenceNum = 0
+def save_maps(TagMapObj, IntentMapObj):
+    TagMapObj.save(BASE_DIR / "objects" / "tags.json")
+    IntentMapObj.save(BASE_DIR / "objects" / "intents.json")
+
+def show_single_row_data(data, row):
+    print("Training Data Rows: ", len(data))
+    print("First Row Sample: ",data[row])
+    print("First Row Tags", data[row][1])
+    print("First Row Intent", data[row][2])
+    
+
+def intent_decoding_test(model,encodedData, IntentMapObj, sentenceNum):
     tokenAmout = (model.embed(encodedData[sentenceNum][0]).shape)[0]
-    print("TOKEN AMOUNT",tokenAmout)
+    print("TOKEN AMOUNT: ",tokenAmout)
     print("INTENT: ", IntentMapObj.decode([encodedData[sentenceNum][2]]))
 
-    probs = model.intent_forward(encodedData[0][0])
+def get_model_dictionary(data, WordVocabObj):
+    allRowTexts = []
+    for row in data:
+        allRowTexts.append(row[0])
+        
+    allIds = []
+    for rowText in allRowTexts:
+        allIds.append(WordVocabObj.encode(rowText))
+    print("==========================================================================================")
+    print("Amount of Ids: ", len(WordVocabObj))
+    print("DICONARY OF ALL IDS TO WORDS: ", WordVocabObj.word_to_id)
+    print("==========================================================================================")
+    print(allIds)
+    
+def main():
 
-    """ TESTS
-    print(probs.shape)   # (4,)
-    print(probs.sum())   # 1.0
-    print("PROBABLILITY: ", probs)         # each roughly 0.25
+    data = load_data(BASE_DIR / "training_data.csv")
+    # show_single_row_data(data, row)
+
+    WordVocabObj, TagMapObj, IntentMapObj = build_maps(data)
+
+    # Get encoded data as a list
+    encodedData = encode_data(data, WordVocabObj, TagMapObj, IntentMapObj)
+
+    # get model
+    model = get_model(WordVocabObj, TagMapObj, IntentMapObj)
+
+    sentenceNum = 0
+    # intent_decoding_test(model, encodedData, IntentMapObj, sentenceNum)
+
+    print("===========================================")
+
+    intentProbs, intentCache = model.intent_forward(encodedData[0][0])
+    """ INTENT TESTS
+    print("Intent loss:", intent_loss(intentProbs, encodedData[0][2]))   # ~1.386
+    print(intentProbs.shape)   # (4,)
+    print(intentProbs.sum())   # 1.0
+    print("PROBABLILITY: ", intentProbs)         # each roughly 0.25
     """
 
+    gradients = model.intent_backward(intentProbs, intentCache, encodedData[0][2])
 
-    tagProbs = model.tag_forward(encodedData[0][0])
+    learningRate = 0.3
+    before = intent_loss(intentProbs, encodedData[0][2])
+
+    for name, g in gradients.items():
+        model.params[name] -= learningRate * g
+
+    newProbs, newProbsCache = model.intent_forward(encodedData[0][0])
+    after = intent_loss(newProbs, encodedData[0][2])
+    print("Loss before:", before, "after:", after)
+    """ intent backpropagation tests
+    
+    """
+    tagProbs, tagCache = model.tag_forward(encodedData[0][0])
+    tagGrads = model.tag_backward(tagProbs, tagCache, encodedData[0][1])
+
+    for name, g in tagGrads.items():
+        print(name, g.shape, model.params[name].shape)
+
+    before = tag_loss(tagProbs, encodedData[0][1])
+
+    for name, g in tagGrads.items():
+        model.params[name] -= learningRate * g
+
+    newTagProbs, _ = model.tag_forward(encodedData[0][0])
+    after = tag_loss(newTagProbs, encodedData[0][1])
+    print("Tag loss before:", before, "after:", after)    
+
+    exit()
+    # get a numpy array for probabilities and a dict of values created in the network
+    tagProbs, tagCache = model.tag_forward(encodedData[0][0])
+    print("Tag loss:", tag_loss(tagProbs, encodedData[0][1]))      # ~2.708
+
+    """TAG TEST
+    print("TAG PROBS TYPE:", type(tagProbs[1]))
     print(tagProbs.shape)         # (8, 15)
     print(tagProbs.sum(axis=1))   # eight 1.0s
     print(tagProbs[0])            # each roughly 0.067
+    """
 
+    # get the values from the ids along the
     tagIds = np.argmax(tagProbs, axis=1)
     print(TagMapObj.decode(tagIds.tolist()))   # 8 random tags; untrained, so nonsense
 
-
-    # Saves the objects
-    WordVocabObj.save(BASE_DIR / "objects" / "vocab.json")
-    IntentMapObj.save(BASE_DIR / "objects" / "intents.json")
-    TagMapObj.save(BASE_DIR / "objects" / "tags.json")
-
-
-
-    # # Get all the Ids
-    # allIds = []
-    # for rowText in allRowTexts:
-    #     allIds.append(v.encode(rowText))
-    # print("==========================================================================================")
-    # print("Amount of Ids: ", len(v))
-    # print("DICONARY OF ALL IDS TO WORDS: ", v.word_to_id)
-    # print("==========================================================================================")
-    # print(allIds)
-    
     return 0
 if __name__ == "__main__":
     main()
