@@ -93,8 +93,8 @@ def save_maps(TagMapObj, IntentMapObj):
 def show_single_row_data(data, row):
     print("Training Data Rows: ", len(data))
     print("First Row Sample: ",data[row])
-    print("First Row Tags", data[row][1])
-    print("First Row Intent", data[row][2])
+    print("First Row Tags: ", data[row][1])
+    print("First Row Intent: ", data[row][2])
     
 
 def intent_decoding_test(model,encodedData, IntentMapObj, sentenceNum):
@@ -114,12 +114,53 @@ def get_model_dictionary(data, WordVocabObj):
     print("Amount of Ids: ", len(WordVocabObj))
     print("DICONARY OF ALL IDS TO WORDS: ", WordVocabObj.word_to_id)
     print("==========================================================================================")
-    print(allIds)
+    print("ALL IDS: ",allIds)
+
+def train(model, encodedData, trainingPasses, learningRate):
+    for epoch in range(trainingPasses):
+        # new random order every pass: an array of shuffled row indexes
+        order = model.rng.permutation(len(encodedData)) 
+        totalLoss = 0.0
+
+        for idx in order:
+            wordIds, tagIds, intentId = encodedData[idx]
+
+            # intent head
+
+            # get the 4 probabilities and cache made intent head
+            intentProbs, intentCache = model.intent_forward(wordIds) 
+            # Go back through the head backwards calculates weights for next pass
+            intentGrads = model.intent_backward(intentProbs, intentCache, intentId) 
+
+            # tag head
+            tagProbs, tagCache = model.tag_forward(wordIds)
+            tagGrads = model.tag_backward(tagProbs, tagCache, tagIds)
+
+            # calculate loss
+            totalLoss += tag_loss(tagProbs, tagIds) + intent_loss(intentProbs, intentId) 
+
+            # make a dict for all of the gradients
+            grads = {}
+            for name, g in intentGrads.items():
+                grads[name] = g
+            for name, g in tagGrads.items():
+                grads[name] = g
+
+            # Embeds is used by both heads, so it gets blame from both:
+            # the second loop overwrote it, so set it to the sum
+            grads["Embeds"] = intentGrads["Embeds"] + tagGrads["Embeds"]
+
+            #move each param a little opposite its gradient times it gradient
+            for name, g in grads.items():
+                model.params[name] -= learningRate * g
+
+        avgLoss = totalLoss / len(encodedData)
+        if epoch % 10 == 0 or epoch == trainingPasses - 1:
+            print(f"Epoch {epoch:3d}  avg loss {avgLoss:.4f}")
     
 def main():
 
     data = load_data(BASE_DIR / "training_data.csv")
-    # show_single_row_data(data, row)
 
     WordVocabObj, TagMapObj, IntentMapObj = build_maps(data)
 
@@ -129,13 +170,15 @@ def main():
     # get model
     model = get_model(WordVocabObj, TagMapObj, IntentMapObj)
 
-    sentenceNum = 0
-    # intent_decoding_test(model, encodedData, IntentMapObj, sentenceNum)
+    train(model, encodedData, trainingPasses=100, learningRate=0.1)
 
     save_maps(TagMapObj, IntentMapObj)
 
-    print("===========================================")
-
+    # ========================================== DEMO TEST ==========================================
+    sentenceNum = 0
+    # show_single_row_data(data, sentenceNum)
+    # intent_decoding_test(model, encodedData, IntentMapObj, sentenceNum)
+    # get_model_dictionary(data, WordVocabObj)
     
 
     return 0
