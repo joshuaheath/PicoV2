@@ -28,6 +28,7 @@ def test_intent_backprop(model, example):
     wordIds, tagIds, intentId = example
 
     probs, cache = model.intent_forward(wordIds)
+    print("INTENT PROBS: ", probs)
     grads = model.intent_backward(probs, cache, intentId)
     check_shapes(model, grads, "Intent")
 
@@ -46,6 +47,8 @@ def test_tag_backprop(model, example):
     wordIds, tagIds, intentId = example
 
     probs, cache = model.tag_forward(wordIds)
+    print("TAGS PROBS: ", probs)
+    # print("TAG CHACHE: ", cache)
     grads = model.tag_backward(probs, cache, tagIds)
     check_shapes(model, grads, "Tag")
 

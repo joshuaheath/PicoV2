@@ -1,5 +1,4 @@
 from helpers import *
-import json
 from Vocab import *
 from model.Model import Model, intent_loss, tag_loss
 import numpy as np
@@ -157,7 +156,56 @@ def train(model, encodedData, trainingPasses, learningRate):
         avgLoss = totalLoss / len(encodedData)
         if epoch % 10 == 0 or epoch == trainingPasses - 1:
             print(f"Epoch {epoch:3d}  avg loss {avgLoss:.4f}")
-    
+
+# Scores the model on its own training setences
+def evaluate(model, encodedData):
+    intentCorrect = 0
+    tagCorrect = 0
+    tagTotal = 0
+
+    # done for each sentence in encodedData
+    for wordIds, tagIds, intentId in encodedData:
+        # intent: one guess persentence
+        intentProbs, _ = model.intent_forward(wordIds)
+        if np.argmax(intentProbs) == intentId: # checks if the highest value tag matches with the correct intentId
+            intentCorrect += 1 
+
+        # tags: one guess per word
+        tagProbs, _ = model.tag_forward(wordIds)
+
+        # get indexes of highest likelyhood tags
+        predictedTags = np.argmax(tagProbs, axis=1) # get biggest number in each row
+
+        # gives an array of True/False, one per word. np.sum counts the Trues.
+        tagsCorrect += np.sum(predictedTags == np.array(tagIds)) # count matching word
+        tagTotal += len(tagsCorrect)
+
+    print(f"Intent accuracy: {intentCorrect}/{len(encodedData)}")
+    print(f"Tag accuracy:    {tagCorrect}/{tagTotal}")
+
+def predict(model, sentence, WordVocabObj, TagMapObj, IntentMapObj):
+    tokens = tokenize(normalize(sentence))
+    wordsIds = WordVocabObj.encode(tokens)
+
+    # Get probablilities for itent and tags
+    intentProbs, _ = model.intent_forward(wordsIds)
+    tagProbs, _ = model.tag_forward(wordsIds)
+
+    # Get the intent with the highest probablility
+    intentId = int(np.argmax(intentProbs))
+    # get clean encoded list of tagIds
+    tagIdList = np.argmax(tagProbs, axis=1).tolist()
+
+    # decode the intent based off of assigned id in "IntentMapObj" 
+    intent = IntentMapObj.decode([intentId])[0]
+
+    # get list of decoded tags
+    tags = TagMapObj.decode(tagIdList)
+
+    print(f'"{sentence}" -> {intent} ({intentProbs[intentId]:.0%} sure)')
+    for token, tag in zip(tokens, tags):
+        print(f"   {token:12} {tag}")
+
 def main():
 
     data = load_data(BASE_DIR / "training_data.csv")
@@ -172,10 +220,22 @@ def main():
 
     train(model, encodedData, trainingPasses=100, learningRate=0.1)
 
+    # predict(model, "play bohemian rhapsody by queen", WordVocabObj, TagMapObj, IntentMapObj)
+    # predict(model, "Set a timer for 50 minutes", WordVocabObj, TagMapObj, IntentMapObj)
+
+    isTesting = True
+    while isTesting:
+        print("=======================================================")
+        sentence = input("Enter a sentence: ")
+        if sentence == "exit":
+            isTesting = False
+            break
+        predict(model, sentence, WordVocabObj, TagMapObj, IntentMapObj)
+
     save_maps(TagMapObj, IntentMapObj)
 
     # ========================================== DEMO TEST ==========================================
-    sentenceNum = 0
+    # sentenceNum = 0
     # show_single_row_data(data, sentenceNum)
     # intent_decoding_test(model, encodedData, IntentMapObj, sentenceNum)
     # get_model_dictionary(data, WordVocabObj)
