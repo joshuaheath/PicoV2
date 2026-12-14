@@ -37,8 +37,6 @@ def get_tag_map(slots):
         # print(TagMap.id_to_word)               # matches the list above
         # print(TagMap.encode(["O", "B-TIME"]))  # [0, 1]
 
-
-
 # function that turns one (tokens, tags, intent) example into numbers:
 def encode_example(data, WordVocabObj, TagMapObj, IntentMapObj):
     # unpack the example into tokens, tags, intent
@@ -183,6 +181,7 @@ def evaluate(model, encodedData):
     print(f"Intent accuracy: {intentCorrect}/{len(encodedData)}")
     print(f"Tag accuracy:    {tagCorrect}/{tagTotal}")
 
+# returns predicted tokens and tags and prints prediction for intent and tags
 def predict(model, sentence, WordVocabObj, TagMapObj, IntentMapObj):
     tokens = tokenize(normalize(sentence))
     wordsIds = WordVocabObj.encode(tokens)
@@ -205,6 +204,22 @@ def predict(model, sentence, WordVocabObj, TagMapObj, IntentMapObj):
     print(f'"{sentence}" -> {intent} ({intentProbs[intentId]:.0%} sure)')
     for token, tag in zip(tokens, tags):
         print(f"   {token:12} {tag}")
+    return tokens, tags
+
+# return dict with key being slots and string for slot. ie {"SONG": "bohemian rhapsody", "ARTIST": "queen"}
+def extract_slots(tokens, tags):
+    infoDict = {}
+    for token, tag in zip(tokens, tags):
+        if tag == "O": continue
+
+        # get prefix and slot name (B or I) and (SONG)
+        prefix, slotName = tag.split("-", 1)
+        if slotName not in infoDict:
+            infoDict[slotName] = token
+        else:
+            infoDict[slotName] += f" {token}"
+    return infoDict             
+
 
 def main():
 
@@ -230,7 +245,8 @@ def main():
         if sentence == "exit":
             isTesting = False
             break
-        predict(model, sentence, WordVocabObj, TagMapObj, IntentMapObj)
+        tokens, tags = predict(model, sentence, WordVocabObj, TagMapObj, IntentMapObj)
+        print("Extracted: ", extract_slots(tokens, tags))
 
     save_maps(TagMapObj, IntentMapObj)
 
