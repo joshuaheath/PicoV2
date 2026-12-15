@@ -87,7 +87,7 @@ class Model:
         sentenceVec = np.mean(vectors, axis=0) 
 
         # 64 weighted sums of the sentence vector plus the learned bias (negatives cut to 0)
-        hidden = relu(sentenceVec @ self.params["W1_intent"] + self.params["b1_intent"])
+        hidden = relu(sentenceVec @ self.params["W1_intent"] + self.params["b1_intent"]) # what happens for each nuron
 
         # combine the 64 patterns into one raw score per intent (can be negative) -> (4,)
         # print("BIAS: ", (self.params["b2_intent"]))
@@ -152,9 +152,11 @@ class Model:
         return grads
 
     # ===================================== FILE IO ===================================================
+    # Saves model as .npz file to be loaded
     def save(self, path):
         np.savez(path, **self.params)
 
+    # Loads model from .npz file 
     def load(self, path):
         with np.load(path) as data: # data acts like a read-only dict
             for key in data:
@@ -165,7 +167,7 @@ class Model:
 
     # ===================================== TAGS ===================================================
 
-
+    
     def tag_forward(self, wordsIds):
         originalLen = len(wordsIds)
         

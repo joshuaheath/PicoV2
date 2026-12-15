@@ -33,8 +33,9 @@ def get_tag_map(slots):
 
     return TagMap
 
+# builds maps and returns as a tuple to then be used by Model objects
 def build_maps(data):
-    WordVocabObj = Vocab()
+    WordMapObj = Vocab()
 
     # Get all the token list from data
     allRowTexts = []
@@ -42,25 +43,25 @@ def build_maps(data):
         allRowTexts.append(row[0])
 
     # Builds it into the Model
-    WordVocabObj.build(allRowTexts)
+    WordMapObj.build(allRowTexts)
 
     # Build an intent map
     IntentMapObj = get_intent_map(data)
 
     TagMapObj = get_tag_map(SLOTS)
 
-    return WordVocabObj, TagMapObj, IntentMapObj
+    return WordMapObj, TagMapObj, IntentMapObj
 
 
 #=================================================== ENCODING =================================================== 
 
 # function that turns one (tokens, tags, intent) example into numbers:
-def encode_example(data, WordVocabObj, TagMapObj, IntentMapObj):
+def encode_example(data, WordMapObj, TagMapObj, IntentMapObj):
     # unpack the example into tokens, tags, intent
     tokens, tags, intent = data
 
     # word_ids  = encode the tokens with word_vocab
-    wordIds = WordVocabObj.encode(tokens)
+    wordIds = WordMapObj.encode(tokens)
 
     # tag_ids   = encode the tags with tag_map
     tagIds = TagMapObj.encode(tags)
@@ -71,33 +72,33 @@ def encode_example(data, WordVocabObj, TagMapObj, IntentMapObj):
 
     return wordIds, tagIds, intentIdList[0]
 
-def encode_data(data, WordVocabObj, TagMapObj, IntentMapObj):
+def encode_data(data, WordMapObj, TagMapObj, IntentMapObj):
     # Encode each row using the maps and Word Vocab
     encodedData = []
     for row in data:
         # Adds a tuple (tokenId[list], tags[list], intent[string]) of each sentence as encoded data
-        encodedData.append(encode_example(row, WordVocabObj, TagMapObj, IntentMapObj))
+        encodedData.append(encode_example(row, WordMapObj, TagMapObj, IntentMapObj))
     return encodedData
 
-def get_model(WordVocabObj, TagMapObj, IntentMapObj):
-    return Model(len(WordVocabObj), len(IntentMapObj), len(TagMapObj))
+def get_model(WordMapObj, TagMapObj, IntentMapObj):
+    return Model(len(WordMapObj), len(IntentMapObj), len(TagMapObj))
 
 #=================================================== FILE IO =================================================== 
 
-def save_maps(WordVocabObj, TagMapObj, IntentMapObj):
+def save_maps(WordMapObj, TagMapObj, IntentMapObj):
 
     (BASE_DIR / "objects").mkdir(exist_ok=True)
-    WordVocabObj.save(BASE_DIR / "objects" / "vocab.json")
+    WordMapObj.save(BASE_DIR / "objects" / "vocab.json")
     TagMapObj.save(BASE_DIR / "objects" / "tags.json")
     IntentMapObj.save(BASE_DIR / "objects" / "intents.json")
 
 def load_maps():
     folder = BASE_DIR / "objects"
-    WordVocabObj = Vocab.load(folder / "vocab.json", specials=True)
+    WordMapObj = Vocab.load(folder / "vocab.json", specials=True)
     TagMapObj    = Vocab.load(folder / "tags.json", specials=False)
     IntentMapObj = Vocab.load(folder / "intents.json", specials=False)
 
-    return (WordVocabObj, TagMapObj, IntentMapObj)
+    return (WordMapObj, TagMapObj, IntentMapObj)
 
 #=================================================== TESTS =================================================== 
 def show_single_row_data(data, row):
@@ -112,17 +113,17 @@ def intent_decoding_test(model,encodedData, IntentMapObj, sentenceNum):
     print("TOKEN AMOUNT: ",tokenAmout)
     print("INTENT: ", IntentMapObj.decode([encodedData[sentenceNum][2]]))
 
-def get_model_dictionary(data, WordVocabObj):
+def print_model_dictionary(data, WordMapObj):
     allRowTexts = []
     for row in data:
         allRowTexts.append(row[0])
         
     allIds = []
     for rowText in allRowTexts:
-        allIds.append(WordVocabObj.encode(rowText))
+        allIds.append(WordMapObj.encode(rowText))
     print("==========================================================================================")
-    print("Amount of Ids: ", len(WordVocabObj))
-    print("DICONARY OF ALL IDS TO WORDS: ", WordVocabObj.word_to_id)
+    print("Amount of Ids: ", len(WordMapObj))
+    print("DICONARY OF ALL IDS TO WORDS: ", WordMapObj.word_to_id)
     print("==========================================================================================")
     print("ALL IDS: ",allIds)
 
@@ -252,9 +253,9 @@ def evaluate(model, encodedData):
     print(f"Tag accuracy:    {tagsCorrect}/{tagTotal}")
 
 # returns predicted tokens and tags and prints prediction for intent and tags
-def predict(model, sentence, WordVocabObj, TagMapObj, IntentMapObj):
+def predict(model, sentence, WordMapObj, TagMapObj, IntentMapObj):
     tokens = tokenize(normalize(sentence))
-    wordsIds = WordVocabObj.encode(tokens)
+    wordsIds = WordMapObj.encode(tokens)
 
     # Get probablilities for itent and tags
     intentProbs, _ = model.intent_forward(wordsIds)
@@ -307,8 +308,13 @@ def main():
 
     modelPath = BASE_DIR / "objects" / "model.npz"
     if modelPath.exists():
-        WordVocabObj,TagMapObj, IntentMapObj = load_maps()
-        model = get_model(WordVocabObj, TagMapObj, IntentMapObj) # initilizes model with random weights
+
+        # Loads maps c
+        WordMapObj,TagMapObj, IntentMapObj = load_maps()
+        
+        # initilizes model with random weights
+        model = get_model(WordMapObj, TagMapObj, IntentMapObj) 
+        
         model.load(modelPath) # loads or "Overwrites" model from objects directory
 
     # If no model was found, make and train new one
@@ -316,31 +322,46 @@ def main():
         print("No saved model found, training from CSV...")
         data = load_data(BASE_DIR / "training_data.csv")
         
-        WordVocabObj, TagMapObj, IntentMapObj = build_maps(data)
+        WordMapObj, TagMapObj, IntentMapObj = build_maps(data)
         
         # Get encoded data as a list
-        encodedData = encode_data(data, WordVocabObj, TagMapObj, IntentMapObj)
+        encodedData = encode_data(data, WordMapObj, TagMapObj, IntentMapObj)
         
         # get model
-        model = get_model(WordVocabObj, TagMapObj, IntentMapObj)
+        model = get_model(WordMapObj, TagMapObj, IntentMapObj)
 
         # Train newly made model
         train(model, encodedData, trainingPasses=100, learningRate=0.1)
 
         # Save maps created from training
-        save_maps(WordVocabObj ,TagMapObj, IntentMapObj)
+        save_maps(WordMapObj ,TagMapObj, IntentMapObj)
 
         # Save model itself
         model.save(modelPath)
 
+        # UNCOMMENT THIS TO SEE A SINGLE ROW BEFORE IT GETS ENCODED
+        # sentenceNum = 0
+        # show_single_row_data(data, sentenceNum)
+        # intent_decoding_test(model, encodedData, IntentMapObj, sentenceNum)
+
+        # UNCOMMENT THIS TO GET THE ENTIRE DICTIONARY
+        # print_model_dictionary(data, WordMapObj)
+
+    # Testing loop after model is trained
     isTesting = True
     while isTesting:
         print("=======================================================")
-        sentence = input("Enter a sentence: ")
-        if sentence == "exit":
+        userSentence = input("Enter a sentence: ")
+
+        #Gets a non-empty phrase from user
+        if not (userSentence or userSentence.strip()):
+            print("Invalid Input...")
+            continue
+        if userSentence == "exit":
             isTesting = False
             break
-        tokens, tags = predict(model, sentence, WordVocabObj, TagMapObj, IntentMapObj)
+
+        tokens, tags = predict(model, userSentence, WordMapObj, TagMapObj, IntentMapObj)
         isCorrectYN = input("Correct? (y/n): ")
         if isCorrectYN.lower() == "y":
             print("Extracted: ", extract_slots(tokens, tags))
@@ -351,21 +372,21 @@ def main():
 
             intentName = get_user_intent(IntentMapObj)
 
-            phrase = encode_example((tokens, tags, intentName), WordVocabObj, TagMapObj, IntentMapObj)
+            phrase = encode_example((tokens, tags, intentName), WordMapObj, TagMapObj, IntentMapObj)
 
             userResponse = input("Enter 'r' to retrain on this phrase, anything else to skip: ")
             if userResponse == "r":
                 print("RETRAINING")
                 retrain_on_phrase(model, phrase, 10, 0.05) # small learningRate so the model doesnt get worse at old ones  
                 model.save(modelPath)
-                predict(model, sentence, WordVocabObj, TagMapObj, IntentMapObj)
+                predict(model, userSentence, WordMapObj, TagMapObj, IntentMapObj)
 
 
     # ========================================== DEMO TEST ==========================================
     # sentenceNum = 0
     # show_single_row_data(data, sentenceNum)
     # intent_decoding_test(model, encodedData, IntentMapObj, sentenceNum)
-    # get_model_dictionary(data, WordVocabObj)
+    # get_model_dictionary(data, WordMapObj)
     
 
     return 0
