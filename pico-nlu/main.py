@@ -3,6 +3,7 @@ from Vocab import *
 from model.Model import Model, intent_loss, tag_loss
 import numpy as np
 
+#=================================================== MAP CREATION =================================================== 
 
 def get_intent_map(data):
     IntentMap = Vocab(specials=False)
@@ -26,16 +27,32 @@ def get_tag_map(slots):
     TagMap = Vocab(specials=False)
     TagMap.add_word("O")
 
-
     for slot in slots:
         TagMap.add_word("B-" + slot)            
         TagMap.add_word("I-" + slot)
 
     return TagMap
-    
-        # print(len(TagMap))                     # 15
-        # print(TagMap.id_to_word)               # matches the list above
-        # print(TagMap.encode(["O", "B-TIME"]))  # [0, 1]
+
+def build_maps(data):
+    WordVocabObj = Vocab()
+
+    # Get all the token list from data
+    allRowTexts = []
+    for row in data:
+        allRowTexts.append(row[0])
+
+    # Builds it into the Model
+    WordVocabObj.build(allRowTexts)
+
+    # Build an intent map
+    IntentMapObj = get_intent_map(data)
+
+    TagMapObj = get_tag_map(SLOTS)
+
+    return WordVocabObj, TagMapObj, IntentMapObj
+
+
+#=================================================== ENCODING =================================================== 
 
 # function that turns one (tokens, tags, intent) example into numbers:
 def encode_example(data, WordVocabObj, TagMapObj, IntentMapObj):
@@ -64,24 +81,6 @@ def encode_data(data, WordVocabObj, TagMapObj, IntentMapObj):
 
 def get_model(WordVocabObj, TagMapObj, IntentMapObj):
     return Model(len(WordVocabObj), len(IntentMapObj), len(TagMapObj))
-
-def build_maps(data):
-    WordVocabObj = Vocab()
-
-    # Get all the token list from data
-    allRowTexts = []
-    for row in data:
-        allRowTexts.append(row[0])
-
-    # Builds it into the Model
-    WordVocabObj.build(allRowTexts)
-
-    # Build an intent map
-    IntentMapObj = get_intent_map(data)
-
-    TagMapObj = get_tag_map(SLOTS)
-
-    return WordVocabObj, TagMapObj, IntentMapObj
 
 #=================================================== FILE IO =================================================== 
 
@@ -127,8 +126,7 @@ def get_model_dictionary(data, WordVocabObj):
     print("==========================================================================================")
     print("ALL IDS: ",allIds)
 
-# ========================================== AFTER MODEL CREATION ==========================================
-
+# ========================================== TRAINING ==========================================
 
 def train(model, encodedData, trainingPasses, learningRate):
     for epoch in range(trainingPasses):
@@ -136,41 +134,96 @@ def train(model, encodedData, trainingPasses, learningRate):
         order = model.rng.permutation(len(encodedData)) 
         totalLoss = 0.0
 
+        # train for each sentence
         for idx in order:
             wordIds, tagIds, intentId = encodedData[idx]
 
-            # intent head
-
-            # get the 4 probabilities and cache made intent head
-            intentProbs, intentCache = model.intent_forward(wordIds) 
-            # Go back through the head backwards calculates weights for next pass
-            intentGrads = model.intent_backward(intentProbs, intentCache, intentId) 
-
-            # tag head
-            tagProbs, tagCache = model.tag_forward(wordIds)
-            tagGrads = model.tag_backward(tagProbs, tagCache, tagIds)
-
-            # calculate loss
-            totalLoss += tag_loss(tagProbs, tagIds) + intent_loss(intentProbs, intentId) 
-
-            # make a dict for all of the gradients
-            grads = {}
-            for name, g in intentGrads.items():
-                grads[name] = g
-            for name, g in tagGrads.items():
-                grads[name] = g
-
-            # Embeds is used by both heads, so it gets blame from both:
-            # the second loop overwrote it, so set it to the sum
-            grads["Embeds"] = intentGrads["Embeds"] + tagGrads["Embeds"]
-
-            #move each param a little opposite its gradient times it gradient
-            for name, g in grads.items():
-                model.params[name] -= learningRate * g
+            #Total loss for that step
+            totalLoss += train_step(model, wordIds, tagIds, intentId, learningRate)
 
         avgLoss = totalLoss / len(encodedData)
         if epoch % 10 == 0 or epoch == trainingPasses - 1:
             print(f"Epoch {epoch:3d}  avg loss {avgLoss:.4f}")
+
+def train_step(model, wordIds, tagIds, intentId, learningRate):
+    # intent head
+
+    # get the 4 probabilities and cache made intent head
+    intentProbs, intentCache = model.intent_forward(wordIds) 
+    # Go back through the head backwards calculates weights for next pass
+    intentGrads = model.intent_backward(intentProbs, intentCache, intentId) 
+
+    # tag head
+    tagProbs, tagCache = model.tag_forward(wordIds)
+    tagGrads = model.tag_backward(tagProbs, tagCache, tagIds)
+
+    # calculate loss
+    totalLoss = tag_loss(tagProbs, tagIds) + intent_loss(intentProbs, intentId) 
+
+    # make a dict for all of the gradients
+    grads = {}
+    for name, g in intentGrads.items():
+        grads[name] = g
+    for name, g in tagGrads.items():
+       grads[name] = g
+
+    # Embeds is used by both heads, so it gets blame from both:
+    # the second loop overwrote it, so set it to the sum
+    grads["Embeds"] = intentGrads["Embeds"] + tagGrads["Embeds"]
+
+    #move each param a little opposite its gradient times it gradient
+    for name, g in grads.items():
+        model.params[name] -= learningRate * g
+
+    return totalLoss
+
+# Does a set amount of retraining on an tuple representing a single sentence
+def retrain_on_phrase(model, example, steps, learningRate):
+    wordIds, tagIds, intentIds = example
+    for step in range(steps):
+        loss = train_step(model, wordIds, tagIds, intentIds, learningRate)
+        print(f" - step {step} loss {loss:.4f}")
+
+# used to provide and get users formmated phrase
+def get_user_phrase():
+    print("Retype your sentence in one of the following format:\n" \
+    "- play [SONG thunderstruck] by [ARTIST acdc]\n" \
+    "- set a timer for [DURATION one hour] saying [MESSAGE foods ready]\n" \
+    "- set a reminder to [MESSAGE do the laundry] in [DURATION an hour]\n" \
+    "- set my alarm for [TIME 9pm] [DATE tonight]")
+    print("=======================================================")
+    userText = input("Formatted sentence: ")
+                
+    # raises on an empty slot like [SONG ]
+    try:
+        tokens, tags = parse_example(userText)
+    except ValueError as e:
+        print(f'Cannot parse that: {e}')
+        print("Ending program...")
+        exit()
+    return tokens, tags
+
+def get_user_intent(IntentMapObj):
+    print("Input one of the following numbers to set as your sentences intent: ")
+    for i in range(len(IntentMapObj.id_to_word)):
+        print(IntentMapObj.id_to_word[i], f'<- {i}')
+    print("=======================================================")
+    try:
+        userIntentId = int(input("Sentence Intent Id: "))
+    except ValueError as e:
+        print(f'Cannot parse that: {e}')
+        print("Ending program...")
+        exit()
+
+    intentName = IntentMapObj.id_to_word[userIntentId]
+
+    # Check for out of range input
+    if not 0 <= userIntentId < len(IntentMapObj.id_to_word):
+        print("Invalid Id. Ending program...")
+        exit()
+
+    return intentName
+# ========================================== AFTER MODEL CREATION ==========================================
 
 # Scores the model on its own training setences
 def evaluate(model, encodedData):
@@ -231,6 +284,9 @@ def predict(model, sentence, WordVocabObj, TagMapObj, IntentMapObj):
         print(f"{token:12} {tag}")
     return tokens, tags
 
+
+#=================================================== PARSING DATA =================================================== 
+
 # return dict with key being slots and string for slot. ie {"SONG": "bohemian rhapsody", "ARTIST": "queen"}
 def extract_slots(tokens, tags):
     infoDict = {}
@@ -245,6 +301,7 @@ def extract_slots(tokens, tags):
             infoDict[slotName] += f" {token}"
     return infoDict             
 
+#====================================================================================================== 
 
 def main():
 
@@ -284,7 +341,24 @@ def main():
             isTesting = False
             break
         tokens, tags = predict(model, sentence, WordVocabObj, TagMapObj, IntentMapObj)
-        print("Extracted: ", extract_slots(tokens, tags))
+        isCorrectYN = input("Correct? (y/n): ")
+        if isCorrectYN.lower() == "y":
+            print("Extracted: ", extract_slots(tokens, tags))
+            continue
+        else:
+            print("======================== RE-TRAIN ========================")
+            tokens, tags = get_user_phrase()
+
+            intentName = get_user_intent(IntentMapObj)
+
+            phrase = encode_example((tokens, tags, intentName), WordVocabObj, TagMapObj, IntentMapObj)
+
+            userResponse = input("Enter 'r' to retrain on this phrase, anything else to skip: ")
+            if userResponse == "r":
+                print("RETRAINING")
+                retrain_on_phrase(model, phrase, 10, 0.05) # small learningRate so the model doesnt get worse at old ones  
+                model.save(modelPath)
+                predict(model, sentence, WordVocabObj, TagMapObj, IntentMapObj)
 
 
     # ========================================== DEMO TEST ==========================================
