@@ -1,4 +1,5 @@
 import json
+import numpy as np
 
 # Padding is for the longest sentence in a batch, unknown is for words not in the vocab
 # Anything in <> is a special token, and should be in the vocab

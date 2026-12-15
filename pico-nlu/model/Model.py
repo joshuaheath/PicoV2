@@ -151,6 +151,18 @@ class Model:
 
         return grads
 
+    # ===================================== FILE IO ===================================================
+    def save(self, path):
+        np.savez(path, **self.params)
+
+    def load(self, path):
+        with np.load(path) as data: # data acts like a read-only dict
+            for key in data:
+                if (data[key].shape != self.params[key].shape):
+                    raise ValueError(f"Shape mismatch for {key}: file {data[key].shape} vs model {self.params[key].shape}")
+                self.params[key] = data[key]
+
+
     # ===================================== TAGS ===================================================
 
 

@@ -83,10 +83,24 @@ def build_maps(data):
 
     return WordVocabObj, TagMapObj, IntentMapObj
 
-def save_maps(TagMapObj, IntentMapObj):
+#=================================================== FILE IO =================================================== 
+
+def save_maps(WordVocabObj, TagMapObj, IntentMapObj):
+
+    (BASE_DIR / "objects").mkdir(exist_ok=True)
+    WordVocabObj.save(BASE_DIR / "objects" / "vocab.json")
     TagMapObj.save(BASE_DIR / "objects" / "tags.json")
     IntentMapObj.save(BASE_DIR / "objects" / "intents.json")
 
+def load_maps():
+    folder = BASE_DIR / "objects"
+    WordVocabObj = Vocab.load(folder / "vocab.json", specials=True)
+    TagMapObj    = Vocab.load(folder / "tags.json", specials=False)
+    IntentMapObj = Vocab.load(folder / "intents.json", specials=False)
+
+    return (WordVocabObj, TagMapObj, IntentMapObj)
+
+#=================================================== TESTS =================================================== 
 def show_single_row_data(data, row):
     print("Training Data Rows: ", len(data))
     print("First Row Sample: ",data[row])
@@ -112,6 +126,9 @@ def get_model_dictionary(data, WordVocabObj):
     print("DICONARY OF ALL IDS TO WORDS: ", WordVocabObj.word_to_id)
     print("==========================================================================================")
     print("ALL IDS: ",allIds)
+
+# ========================================== AFTER MODEL CREATION ==========================================
+
 
 def train(model, encodedData, trainingPasses, learningRate):
     for epoch in range(trainingPasses):
@@ -158,7 +175,7 @@ def train(model, encodedData, trainingPasses, learningRate):
 # Scores the model on its own training setences
 def evaluate(model, encodedData):
     intentCorrect = 0
-    tagCorrect = 0
+    tagsCorrect = 0
     tagTotal = 0
 
     # done for each sentence in encodedData
@@ -176,10 +193,10 @@ def evaluate(model, encodedData):
 
         # gives an array of True/False, one per word. np.sum counts the Trues.
         tagsCorrect += np.sum(predictedTags == np.array(tagIds)) # count matching word
-        tagTotal += len(tagsCorrect)
+        tagTotal += len(predictedTags)
 
     print(f"Intent accuracy: {intentCorrect}/{len(encodedData)}")
-    print(f"Tag accuracy:    {tagCorrect}/{tagTotal}")
+    print(f"Tag accuracy:    {tagsCorrect}/{tagTotal}")
 
 # returns predicted tokens and tags and prints prediction for intent and tags
 def predict(model, sentence, WordVocabObj, TagMapObj, IntentMapObj):
@@ -223,20 +240,33 @@ def extract_slots(tokens, tags):
 
 def main():
 
-    data = load_data(BASE_DIR / "training_data.csv")
+    modelPath = BASE_DIR / "objects" / "model.npz"
+    if modelPath.exists():
+        WordVocabObj,TagMapObj, IntentMapObj = load_maps()
+        model = get_model(WordVocabObj, TagMapObj, IntentMapObj) # initilizes model with random weights
+        model.load(modelPath) # loads or "Overwrites" model from objects directory
 
-    WordVocabObj, TagMapObj, IntentMapObj = build_maps(data)
+    # If no model was found, make and train new one
+    else:
+        print("No saved model found, training from CSV...")
+        data = load_data(BASE_DIR / "training_data.csv")
+        
+        WordVocabObj, TagMapObj, IntentMapObj = build_maps(data)
+        
+        # Get encoded data as a list
+        encodedData = encode_data(data, WordVocabObj, TagMapObj, IntentMapObj)
+        
+        # get model
+        model = get_model(WordVocabObj, TagMapObj, IntentMapObj)
 
-    # Get encoded data as a list
-    encodedData = encode_data(data, WordVocabObj, TagMapObj, IntentMapObj)
+        # Train newly made model
+        train(model, encodedData, trainingPasses=100, learningRate=0.1)
 
-    # get model
-    model = get_model(WordVocabObj, TagMapObj, IntentMapObj)
+        # Save maps created from training
+        save_maps(WordVocabObj ,TagMapObj, IntentMapObj)
 
-    train(model, encodedData, trainingPasses=100, learningRate=0.1)
-
-    # predict(model, "play bohemian rhapsody by queen", WordVocabObj, TagMapObj, IntentMapObj)
-    # predict(model, "Set a timer for 50 minutes", WordVocabObj, TagMapObj, IntentMapObj)
+        # Save model itself
+        model.save(modelPath)
 
     isTesting = True
     while isTesting:
@@ -248,7 +278,6 @@ def main():
         tokens, tags = predict(model, sentence, WordVocabObj, TagMapObj, IntentMapObj)
         print("Extracted: ", extract_slots(tokens, tags))
 
-    save_maps(TagMapObj, IntentMapObj)
 
     # ========================================== DEMO TEST ==========================================
     # sentenceNum = 0
