@@ -218,9 +218,17 @@ def predict(model, sentence, WordVocabObj, TagMapObj, IntentMapObj):
     # get list of decoded tags
     tags = TagMapObj.decode(tagIdList)
 
-    print(f'"{sentence}" -> {intent} ({intentProbs[intentId]:.0%} sure)')
+    # print(f'"{sentence}" -> {intent} ({intentProbs[intentId]:.0%} sure)')
+    print(f'INPUT SENTENCE: {sentence}')
+
+    # Print each intents probablility
+    for i in range(len(intentProbs)):
+        intent = IntentMapObj.decode([i])[0]
+        print(f'{intent} \t,{intentProbs[i]:.0%}')
+
+    print("\nTOKEN AND TAGS")
     for token, tag in zip(tokens, tags):
-        print(f"   {token:12} {tag}")
+        print(f"{token:12} {tag}")
     return tokens, tags
 
 # return dict with key being slots and string for slot. ie {"SONG": "bohemian rhapsody", "ARTIST": "queen"}
