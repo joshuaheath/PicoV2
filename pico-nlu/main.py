@@ -351,7 +351,7 @@ def main():
     isTesting = True
     while isTesting:
         print("=======================================================")
-        userSentence = input("Enter a sentence: ")
+        userSentence = input("Enter a sentence (type 'exit' to end testing): ")
 
         #Gets a non-empty phrase from user
         if not (userSentence or userSentence.strip()):
